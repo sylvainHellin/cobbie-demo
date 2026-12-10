@@ -4,8 +4,10 @@
 //
 // Starts its own backend and Vite dev server (ports 8000 and 5173 unless
 // BACKEND_PORT / VITE_PORT say otherwise; both must be free), launches Chrome, loads the fzk_house sample, clicks an
-// element, asks "Show me all the doors", clicks the first answer chip, and
-// writes three screenshots. Every process it started is killed on exit.
+// element, asks "Show me all the doors", clicks the first answer chip, tests
+// New chat, a file upload and the voice input (Chrome's fake microphone plays
+// scripts/fixtures/question.wav), and writes screenshots. Every process it
+// started is killed on exit.
 //
 // Run from the repo root:  node scripts/e2e_screenshots.mjs
 // Env: CHROME (browser binary), OUT_DIR (default ~/Documents/tmp),
@@ -168,6 +170,12 @@ async function main() {
     '--window-size=1600,1000',
     '--no-first-run',
     '--no-default-browser-check',
+    // Voice input: grant the microphone and feed it a recorded question.
+    '--use-fake-ui-for-media-stream',
+    '--use-fake-device-for-media-stream',
+    // The sandboxed audio service cannot read the file (silence on macOS).
+    '--disable-features=AudioServiceSandbox',
+    `--use-file-for-fake-audio-capture=${join(ROOT, 'scripts', 'fixtures', 'question.wav')}`,
     // Ubuntu blocks Chrome's user-namespace sandbox for binaries outside /opt.
     ...(platform() === 'linux' ? ['--no-sandbox'] : []),
     'about:blank',
@@ -305,6 +313,22 @@ async function main() {
   console.log(`upload via file input: ${other} ready`)
   await sleep(2500)
   await cdp.screenshot(join(OUT_DIR, 'cobbie-demo-5-uploaded.png'))
+
+  // 6. Voice input: record the fake microphone, stop, and expect the transcript in the input.
+  await cdp.eval(`document.querySelector('[data-testid=mic]').click()`)
+  await cdp.waitFor(`document.querySelector('[data-testid=mic]').classList.contains('recording')`, 10_000, 'recording started')
+  await sleep(1500)
+  await cdp.screenshot(join(OUT_DIR, 'cobbie-demo-6-recording.png'))
+  await sleep(1500)
+  await cdp.eval(`document.querySelector('[data-testid=mic]').click()`)
+  const spoken = await cdp.waitFor(
+    `document.querySelector('[data-testid=voice-error]')?.textContent || (document.querySelector('[data-testid=mic]').classList.contains('idle') && document.querySelector('[data-testid=chat-input]').value)`,
+    60_000,
+    'transcript in the chat input',
+  )
+  console.log(`voice input: ${JSON.stringify(spoken)}`)
+  if (!/door/i.test(spoken)) problems.push(`voice input did not transcribe the question: ${spoken}`)
+  await cdp.screenshot(join(OUT_DIR, 'cobbie-demo-7-voice.png'))
 
   console.log(problems.length ? `\nbrowser problems (${problems.length}):\n  ${problems.join('\n  ')}` : '\nno browser console errors')
   cdp.ws.close()

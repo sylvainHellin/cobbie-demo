@@ -55,6 +55,7 @@ The fragments worker is bundled by Vite, so the app needs no CDN at runtime.
 3. Ask a question in the chat (Enter sends, Shift+Enter adds a line) or click one of the example questions.
    While the agent works, its code and outputs stream in live with an elapsed timer; afterwards they collapse into "Show N steps".
    New chat clears the conversation and restarts the agent's kernel.
+   The microphone button next to Send records a spoken question (up to 30 s, the browser asks for microphone access the first time); clicking it again stops the recording, and the transcript lands in the input for review before sending.
 4. Each answer lists its element groups as chips, e.g. "All walls (57)".
    Clicking a chip shows that group in the viewer and fits the camera to it; clicking it again restores the view.
    The control above the viewer picks how: Highlight (colour only), Ghost others (default, other elements at low opacity) or Isolate (others hidden).
@@ -78,6 +79,12 @@ Session lifecycle check, in-process and without LLM calls (closing old sessions 
 uv run python scripts/check_sessions.py
 ```
 
+Voice input check, in-process: empty and non-WAV uploads and a failing speech model return clean errors, and the fixture `scripts/fixtures/question.wav` (a synthetic voice asking for the doors on the ground floor) is transcribed by the live model; `--offline` skips the live call:
+
+```sh
+uv run python scripts/check_transcribe.py
+```
+
 Prompt evaluation, in-process against the live LLM, over 14 fixed questions on both samples (element, aggregate, non-element and a three-turn follow-up conversation), scored against ground truth computed with ifcopenshell:
 
 ```sh
@@ -95,8 +102,8 @@ End-to-end check in headless Chrome, driven over the DevTools protocol with Node
 node scripts/e2e_screenshots.mjs
 ```
 
-The script starts its own backend and Vite dev server, launches Chrome, loads the fzk_house sample, clicks an element, asks "Show me all the doors", clicks the answer chip, switches to Isolate and opens one element from the chip list, then tests New chat and a file upload.
-It writes screenshots `cobbie-demo-1-loaded.png`, `-2-properties.png`, `-running.png`, `-3-chat-chip.png`, `-4-isolate-element.png` and `-5-uploaded.png` to `~/Documents/tmp/`, prints browser console errors, exits non-zero on any error, and kills everything it started.
+The script starts its own backend and Vite dev server, launches Chrome, loads the fzk_house sample, clicks an element, asks "Show me all the doors", clicks the answer chip, switches to Isolate and opens one element from the chip list, then tests New chat, a file upload and the voice input, with Chrome's fake microphone playing `scripts/fixtures/question.wav`.
+It writes screenshots `cobbie-demo-1-loaded.png`, `-2-properties.png`, `-running.png`, `-3-chat-chip.png`, `-4-isolate-element.png`, `-5-uploaded.png`, `-6-recording.png` and `-7-voice.png` to `~/Documents/tmp/`, prints browser console errors, exits non-zero on any error, and kills everything it started.
 The ports must be free; override them and other settings with environment variables, e.g. `BACKEND_PORT=8010 VITE_PORT=5180 OUT_DIR=/tmp/shots node scripts/e2e_screenshots.mjs`.
 Other variables: `CHROME` (browser binary; defaults to Google Chrome on macOS and Playwright's Chromium on Linux), `CDP_PORT`, `SAMPLE`, `QUESTION`.
 
@@ -108,6 +115,7 @@ Other variables: `CHROME` (browser binary; defaults to Google Chrome on macOS an
 - `POST /api/chat` with JSON `{model_id, message}` returns a `text/event-stream` of `data: {json}` events: `status`, `code`, `output`, `answer`, `error`, `done`.
 - The `answer` event is `{type, text, element_groups, sufficient_info}`, where each group is `{label, elements: [{global_id, ifc_class, name}]}` and the label ends with the element count, e.g. `All walls (57)`.
 - `POST /api/models/{model_id}/reset` clears the conversation and restarts the kernel.
+- `POST /api/transcribe` with multipart field `file` (WAV) returns `{text}`; 400 for an empty or non-WAV upload, 502 when the speech model fails.
 
 ## Architecture
 
@@ -118,6 +126,7 @@ Other variables: `CHROME` (browser binary; defaults to Google Chrome on macOS an
 5. The agent ends each turn with a structured `Answer` (text, the labels of the groups to show, sufficient_info); hand-listed `global_ids` per group still work as a fallback, and an in-memory LangGraph checkpointer gives follow-up questions the earlier turns.
    If the Answer lists a label that resolves to no element (typically a follow-up answered from memory without storing the group), the server sends one corrective message and the agent stores the group and answers again; this happens at most once per question.
 6. After the turn the server reads `answer_elements` from the kernel, resolves each GlobalId against the in-process model (IFC class, name), drops unknown ids, caps each group at 5000 elements, and streams code, outputs and the answer to the UI as they happen.
+7. `backend/stt.py` sends voice input to Z.AI's speech model `glm-asr-2512` (same key and base URL as the chat model, WAV or MP3 up to 30 s), with IFC terms as hotwords.
 
 Frontend (`frontend/src/`, Vite, React, TypeScript, plain CSS):
 
@@ -126,3 +135,4 @@ Frontend (`frontend/src/`, Vite, React, TypeScript, plain CSS):
 3. `chat/sse.ts` posts to `/api/chat` and parses the event stream from `fetch`; `chat/ChatPanel.tsx`, `chat/AgentTurn.tsx` and `chat/ElementChip.tsx` render the conversation, the agent steps and the chips.
 4. `chat/AnswerMarkdown.tsx` renders answers with react-markdown and remark-gfm (tables in a scrolling wrapper).
 5. `App.tsx` holds the app state: model load and upload, chat turns, active chip and display mode.
+6. `chat/voice.ts` records the microphone with `MediaRecorder` and re-encodes the clip as 16 kHz mono WAV in the browser (Web Audio decode and resample, no extra packages), cut at 30 s; `ChatPanel.tsx` posts it to `/api/transcribe` and appends the text to the input.

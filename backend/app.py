@@ -22,6 +22,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
+from backend import stt
 from backend.agent import Answer, create_ifc_agent, stream_turn
 from backend.interpreter import JupyterInterpreter
 from backend.llm import init_llm, model_name
@@ -229,6 +230,24 @@ async def reset_model(model_id: str) -> dict:
         await run_in_threadpool(s.interp.reset)
         s.thread += 1
     return {"model_id": model_id, "status": "reset"}
+
+
+@app.post("/api/transcribe")
+async def transcribe(file: UploadFile = File(...)) -> dict:
+    """Voice input: a WAV clip recorded in the browser comes back as text."""
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, "Empty recording.")
+    if len(data) > stt.MAX_BYTES:
+        raise HTTPException(400, "Recording too large (25 MB at most).")
+    if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        raise HTTPException(400, "Only WAV audio is accepted.")
+    try:
+        text = await run_in_threadpool(stt.transcribe, data)
+    except Exception as exc:
+        log.exception("transcription failed")
+        raise HTTPException(502, f"Transcription failed: {exc}") from exc
+    return {"text": text}
 
 
 class ChatRequest(BaseModel):

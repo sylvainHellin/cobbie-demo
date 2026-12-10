@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { transcribe } from '../api'
 import { AgentTurn } from './AgentTurn'
 import type { ChipKey, Message } from './types'
+import { MAX_SECONDS, startRecording, type Recording } from './voice'
+
+type VoiceState = 'idle' | 'recording' | 'transcribing'
 
 const SUGGESTIONS = [
   'How many doors are there and on which storeys?',
@@ -23,8 +27,58 @@ interface Props {
 
 export function ChatPanel({ messages, running, blocked, activeChip, onSend, onNewChat, onChip, onElementClick }: Props) {
   const [text, setText] = useState('')
+  const [voice, setVoice] = useState<VoiceState>('idle')
+  const [seconds, setSeconds] = useState(0)
+  const [voiceError, setVoiceError] = useState<string | null>(null)
+  const recording = useRef<Recording | null>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const disabled = running || blocked !== null
+
+  // Release the microphone if the panel goes away mid-recording.
+  useEffect(() => () => recording.current?.cancel(), [])
+
+  const stopRecording = async () => {
+    const rec = recording.current
+    if (!rec) return
+    recording.current = null
+    setVoice('transcribing')
+    try {
+      const spoken = await transcribe(await rec.stop())
+      if (spoken) setText((prev) => (prev.trim() ? `${prev.trimEnd()} ${spoken}` : spoken))
+      else setVoiceError('No speech recognised.')
+    } catch (e) {
+      setVoiceError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setVoice('idle')
+      input.current?.focus()
+    }
+  }
+
+  // Elapsed time while recording; the speech model takes at most MAX_SECONDS.
+  useEffect(() => {
+    if (voice !== 'recording') return
+    const t0 = Date.now()
+    const id = window.setInterval(() => {
+      const s = Math.floor((Date.now() - t0) / 1000)
+      setSeconds(s)
+      if (s >= MAX_SECONDS) void stopRecording()
+    }, 250)
+    return () => window.clearInterval(id)
+  }, [voice])
+
+  const toggleVoice = async () => {
+    if (voice === 'recording') return stopRecording()
+    if (voice !== 'idle' || disabled) return
+    setVoiceError(null)
+    try {
+      recording.current = await startRecording()
+      setSeconds(0)
+      setVoice('recording')
+    } catch (e) {
+      setVoiceError(e instanceof Error ? `Microphone: ${e.message}` : String(e))
+    }
+  }
 
   useEffect(() => {
     const el = list.current
@@ -78,8 +132,14 @@ export function ChatPanel({ messages, running, blocked, activeChip, onSend, onNe
         )}
       </div>
 
+      {voiceError && (
+        <div className="voice-error" role="alert" data-testid="voice-error">
+          {voiceError}
+        </div>
+      )}
       <div className="chat-input">
         <textarea
+          ref={input}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
@@ -88,10 +148,39 @@ export function ChatPanel({ messages, running, blocked, activeChip, onSend, onNe
           rows={2}
           data-testid="chat-input"
         />
-        <button className="btn primary" onClick={() => send(text)} disabled={disabled || !text.trim()}>
+        <button
+          className={`btn mic ${voice}`}
+          onClick={() => void toggleVoice()}
+          disabled={voice === 'transcribing' || (voice === 'idle' && disabled)}
+          title={voice === 'recording' ? 'Stop and transcribe' : voice === 'transcribing' ? 'Transcribing\u2026' : `Speak your question (up to ${MAX_SECONDS} s)`}
+          aria-label={voice === 'recording' ? 'Stop recording' : 'Voice input'}
+          data-testid="mic"
+        >
+          {voice === 'recording' ? (
+            <>
+              <span className="mic-dot" />
+              {`0:${String(seconds).padStart(2, '0')}`}
+            </>
+          ) : voice === 'transcribing' ? (
+            <span className="spinner small" />
+          ) : (
+            <MicIcon />
+          )}
+        </button>
+        <button className="btn primary" onClick={() => send(text)} disabled={disabled || !text.trim() || voice !== 'idle'}>
           Send
         </button>
       </div>
     </section>
+  )
+}
+
+function MicIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="2" width="6" height="12" rx="3" />
+      <path d="M5 10a7 7 0 0 0 14 0" />
+      <line x1="12" y1="17" x2="12" y2="22" />
+    </svg>
   )
 }

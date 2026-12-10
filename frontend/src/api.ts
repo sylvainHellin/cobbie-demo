@@ -51,4 +51,11 @@ export async function resetChat(modelId: string): Promise<void> {
   await json(await fetch(`/api/models/${modelId}/reset`, { method: 'POST' }))
 }
 
+export async function transcribe(wav: Blob): Promise<string> {
+  const body = new FormData()
+  body.append('file', wav, 'speech.wav')
+  const { text } = await json<{ text: string }>(await fetch('/api/transcribe', { method: 'POST', body }))
+  return text
+}
+
 export { errorMessage }

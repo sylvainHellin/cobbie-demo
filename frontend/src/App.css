@@ -397,6 +397,37 @@
 .chat-input textarea:focus { border-color: var(--accent); }
 .chat-input textarea:disabled { background: var(--panel); }
 
+/* Voice input */
+.btn.mic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 38px;
+  font-variant-numeric: tabular-nums;
+}
+.btn.mic.recording,
+.btn.mic.recording:hover:not(:disabled) {
+  color: var(--error);
+  border-color: var(--error);
+  background: var(--error-bg);
+}
+.mic-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--error);
+  animation: pulse 1s ease-in-out infinite;
+}
+@keyframes pulse { 50% { opacity: 0.3; } }
+.voice-error {
+  padding: 6px 14px;
+  font-size: 13px;
+  color: var(--error);
+  background: var(--error-bg);
+  border-top: 1px solid var(--border);
+}
+
 /* Spinner */
 .spinner {
   width: 18px;
