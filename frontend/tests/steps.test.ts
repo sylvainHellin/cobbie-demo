@@ -70,6 +70,24 @@ test('rows pair code with output; the last unanswered code is running only while
   assert.equal(stepRows(steps, false)[2].status, 'none')
 })
 
+test('parallel tool calls: outputs pair with their codes in call order', () => {
+  const steps = [
+    { kind: 'code' as const, text: '# A\nprint(1)' },
+    { kind: 'code' as const, text: '# B\nprint(2)' },
+    { kind: 'output' as const, text: '1\n' },
+  ]
+  const live = stepRows(steps, true)
+  assert.deepEqual(live.map((r) => [r.summary, r.status, r.output ?? null]), [
+    ['A', 'ok', '1\n'],
+    ['B', 'running', null],
+  ])
+  const done = stepRows([...steps, { kind: 'output' as const, text: TRACEBACK }], false)
+  assert.deepEqual(done.map((r) => [r.summary, r.status]), [
+    ['A', 'ok'],
+    ['B', 'error'],
+  ])
+})
+
 test('summary line counts steps, rounds seconds and mentions recovered errors only when there are some', () => {
   assert.equal(timelineSummary(6, 0, 23.4, true), 'Worked through 6 steps \u00b7 23 s')
   assert.equal(timelineSummary(1, 0, 4.6, true), 'Worked through 1 step \u00b7 5 s')

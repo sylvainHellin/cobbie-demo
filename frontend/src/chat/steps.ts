@@ -45,8 +45,10 @@ export function stepRows(steps: Step[], running: boolean): StepRow[] {
     if (s.kind === 'code') {
       rows.push({ code: s.text, status: 'none', summary: stepSummary(s.text) })
     } else {
-      let row = rows[rows.length - 1]
-      if (!row || row.output !== undefined) {
+      // Parallel tool calls stream as code A, code B, output A, output B:
+      // an output belongs to the oldest code row still waiting for one.
+      let row = rows.find((r) => r.output === undefined && r.code !== '')
+      if (!row) {
         row = { code: '', status: 'none', summary: '(output)' }
         rows.push(row)
       }
@@ -56,8 +58,7 @@ export function stepRows(steps: Step[], running: boolean): StepRow[] {
       if (err !== null) row.error = err
     }
   }
-  const last = rows[rows.length - 1]
-  if (running && last && last.output === undefined) last.status = 'running'
+  if (running) for (const r of rows) if (r.output === undefined) r.status = 'running'
   return rows
 }
 
