@@ -52,10 +52,32 @@ def main() -> None:
 
         out = interp.run("import json\njson.loads('{bad')\n")
         assert "line 2: json.loads('{bad')" in out, out
-        assert "raised in json/decoder.py" in out or "raised in " in out, out
+        assert "raised in json/decoder.py:" in out, out
         assert "JSONDecodeError" in out, out
         assert len(out.splitlines()) <= 6, out
         print("ok  library error: cell line plus raising frame, at most 6 lines")
+
+        out = interp.run("try:\n    {}['x']\nexcept KeyError as e:\n    raise ValueError('wrapped') from e\n")
+        assert "Caused by: KeyError: 'x'" in out and "ValueError: wrapped" in out, out
+        print("ok  chained error: the cause is shown")
+
+        out = interp.run("x = = 1\n")
+        assert "SyntaxError" in out and "raised in" not in out, out
+        print("ok  syntax error: no IPython frame")
+
+        out = interp.run("d = model.by_type('IfcDoor')[0]\nd.is_A('IfcDoor')\n")
+        assert "Did you mean: is_a" in out, out
+        print("ok  entity method typo: is_a suggested")
+
+        out = interp.run(
+            "import ifcopenshell.geom, ifcopenshell.util.shape\n"
+            "s = ifcopenshell.geom.settings(); s.set('use-world-coords', True)\n"
+            "elem = model.by_type('IfcDoor')[0]\n"
+            "shape = ifcopenshell.geom.create_shape(s, elem); verts = ifcopenshell.util.shape.get_vertices(shape.geometry)\n"
+            "print(verts.shape[0] > 0)\n"
+        )
+        assert out.strip() == "True", out
+        print("ok  prompt's vertex recipe returns vertices")
 
         out = interp.run("print(len(model.by_type('IfcDoor')))\n")
         assert out.strip() == "14" and "Traceback" not in out, out

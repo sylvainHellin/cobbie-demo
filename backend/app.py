@@ -123,7 +123,8 @@ def _cobbie_install_error_hints():
             return ""
         attrs = [a.name() for a in decl.all_attributes()]
         inverse = [a.name() for a in decl.all_inverse_attributes()]
-        lines = _close(name, attrs + inverse)
+        methods = ["is_a", "id", "get_info", "get_info_2", "wrapped_data"]
+        lines = _close(name, attrs + inverse + methods)
         lines.append(f"{cls} attributes: " + ", ".join(attrs) + ".")
         if inverse:
             lines.append(f"{cls} inverse attributes: " + ", ".join(inverse) + ".")
@@ -155,10 +156,15 @@ def _cobbie_install_error_hints():
             out.append(f"{etype.__name__}: {evalue}")
             out.append(entity_hint)
         else:
-            if frames and _is_lib(frames[-1].filename):
+            # A syntax error is raised while IPython parses the cell: no library frame to show.
+            if frames and _is_lib(frames[-1].filename) and not issubclass(etype, SyntaxError):
                 f = frames[-1]
-                short = f.filename.split("site-packages/")[-1].split("/lib/python")[-1]
+                short = re.sub(r".*(site-packages|/lib/python3\.\d+)/", "", f.filename)
                 out.append(f"  raised in {short}:{f.lineno} ({f.name})")
+            # The exception that caused this one, when it was chained.
+            cause = evalue.__cause__ or (None if evalue.__suppress_context__ else evalue.__context__)
+            if cause is not None:
+                out.append("Caused by: " + "".join(traceback.format_exception_only(type(cause), cause)).rstrip())
             out.append("".join(traceback.format_exception_only(etype, evalue)).rstrip())
             if issubclass(etype, AttributeError) and "Did you mean" not in out[-1]:
                 hint = _object_hint(evalue)
