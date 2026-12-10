@@ -106,7 +106,7 @@ def check_setup_failures(client: TestClient, monkey: list) -> None:
     orig_key = llmmod._api_key
 
     def no_key() -> str:
-        raise RuntimeError("No Z.AI key: set ZAI_API_KEY in .env or provide zai-api in ~/.pi/agent/auth.json")
+        raise RuntimeError("No API key: set COBBIE_API_KEY in .env (or provide zai-api in ~/.pi/agent/auth.json)")
 
     llmmod._api_key = no_key
     before = uploads()
@@ -115,7 +115,7 @@ def check_setup_failures(client: TestClient, monkey: list) -> None:
     finally:
         llmmod._api_key = orig_key
     assert r.status_code == 500, r.text
-    assert "No Z.AI key" in r.json()["detail"], r.text
+    assert "No API key" in r.json()["detail"], r.text
     assert not created, "a kernel was started despite the missing key"
     assert uploads() == before, uploads() - before
     print(f"  missing key: 500 {r.json()['detail']!r}, no kernel, no file")

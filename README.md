@@ -12,13 +12,29 @@ The agent is a trimmed port of the cobbie research harness (agentic arm, Python 
 Requires `uv`, `pnpm` and Node 22 or newer; runs on macOS and Linux.
 
 ```sh
-cp .env.example .env   # fill in ZAI_API_KEY (Z.AI pay-as-you-go key)
+cp .env.example .env   # fill in COBBIE_API_KEY
 uv sync
 cd frontend && pnpm install
 ```
 
-If `ZAI_API_KEY` is empty, the backend reads the `zai-api` key from `~/.pi/agent/auth.json`.
-`COBBIE_MODEL` (default `glm-5.3-flash`) and `COBBIE_BASE_URL` (default `https://api.z.ai/api/paas/v4`) select the model.
+### Provider
+
+Any OpenAI-compatible API works; Z.AI pay-as-you-go is the default.
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `COBBIE_API_KEY` | (`ZAI_API_KEY`, then `zai-api` in `~/.pi/agent/auth.json`) | Key for the provider |
+| `COBBIE_BASE_URL` | `https://api.z.ai/api/paas/v4` | Chat endpoint |
+| `COBBIE_MODEL` | `glm-5.3-flash` | Chat model; it must support tool calls |
+| `COBBIE_REASONING_EFFORT` | `low` on Z.AI, not sent elsewhere | `none` or empty sends nothing |
+| `COBBIE_STT_BASE_URL` | `COBBIE_BASE_URL` | Speech-to-text endpoint for voice input |
+| `COBBIE_STT_MODEL` | `glm-asr-2512` on Z.AI, else `whisper-1` | Speech model |
+| `COBBIE_STT_API_KEY` | `COBBIE_API_KEY` | Key for the speech endpoint |
+
+For OpenAI, for example, set `COBBIE_BASE_URL=https://api.openai.com/v1`, `COBBIE_MODEL` to a chat model and `COBBIE_API_KEY` to the OpenAI key; voice input then uses `whisper-1` on the same endpoint.
+A provider without speech-to-text (OpenRouter, for instance) needs the three `COBBIE_STT_*` settings to point at one that has it.
+The system prompt was tuned on `glm-5.3-flash`; other models answer, but have not been evaluated (see Prompt evaluation below).
+
 `COBBIE_PROMPT` selects a system-prompt variant from `backend/prompts.py` (default `strict_nudge`).
 
 ## Run
@@ -141,7 +157,7 @@ Other variables: `CHROME` (browser binary; defaults to Google Chrome on macOS an
 5. The agent ends each turn with a structured `Answer` (text, the labels of the groups to show, sufficient_info); hand-listed `global_ids` per group still work as a fallback, and an in-memory LangGraph checkpointer gives follow-up questions the earlier turns.
    If the Answer lists a label that resolves to no element (typically a follow-up answered from memory without storing the group), the server sends one corrective message and the agent stores the group and answers again; this happens at most once per question.
 6. After the turn the server reads `answer_elements` from the kernel, resolves each GlobalId against the in-process model (IFC class, name), drops unknown ids, caps each group at 5000 elements, and streams code, outputs and the answer to the UI as they happen.
-7. `backend/stt.py` sends voice input to Z.AI's speech model `glm-asr-2512` (same key and base URL as the chat model, WAV or MP3 up to 30 s), with IFC terms as hotwords.
+7. `backend/stt.py` sends voice input to the `/audio/transcriptions` endpoint (Z.AI's `glm-asr-2512` by default, with IFC terms as hotwords; other models get them as a prompt).
 
 Frontend (`frontend/src/`, Vite, React, TypeScript, plain CSS):
 

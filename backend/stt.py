@@ -1,7 +1,9 @@
-"""Speech to text for the chat's voice input, through Z.AI's GLM-ASR model.
+"""Speech to text for the chat's voice input, through any OpenAI-compatible
+/audio/transcriptions endpoint: Z.AI's GLM-ASR by default, OpenAI's whisper-1
+when the base URL points elsewhere and no model is set.
 
-The endpoint takes WAV or MP3 up to 30 seconds and 25 MB; the browser records,
-converts to 16 kHz mono WAV and caps the clip at 30 seconds.
+The browser records, converts to 16 kHz mono WAV and caps the clip at 30
+seconds, within the limits of GLM-ASR (30 s, 25 MB) and Whisper (25 MB).
 """
 
 from __future__ import annotations
@@ -11,9 +13,10 @@ import os
 
 import httpx
 
-from backend.llm import DEFAULT_BASE_URL, _api_key
+from backend.llm import _api_key, base_url, is_zai
 
-STT_MODEL = "glm-asr-2512"
+ZAI_STT_MODEL = "glm-asr-2512"
+OTHER_STT_MODEL = "whisper-1"
 MAX_BYTES = 25 * 1024 * 1024
 # Domain terms the recogniser should prefer (the API takes up to 100).
 HOTWORDS = [
@@ -22,14 +25,31 @@ HOTWORDS = [
 ]
 
 
+def settings() -> tuple[str, str, str]:
+    """(base URL, model, API key) for speech; each falls back to the chat setting."""
+    url = (os.environ.get("COBBIE_STT_BASE_URL", "").strip() or base_url()).rstrip("/")
+    model = os.environ.get("COBBIE_STT_MODEL", "").strip() or (
+        ZAI_STT_MODEL if is_zai(url) else OTHER_STT_MODEL
+    )
+    key = os.environ.get("COBBIE_STT_API_KEY", "").strip() or _api_key()
+    return url, model, key
+
+
+def request_fields(model: str) -> dict[str, str]:
+    """Form fields: GLM-ASR takes a hotword list, the OpenAI API a text prompt."""
+    if model.startswith("glm-asr"):
+        return {"model": model, "stream": "false", "hotwords": json.dumps(HOTWORDS)}
+    return {"model": model, "prompt": "Questions about a BIM model: " + ", ".join(HOTWORDS) + "."}
+
+
 def transcribe(audio: bytes) -> str:
     """Return the text spoken in a WAV clip; raises on any API error."""
-    base_url = os.environ.get("COBBIE_BASE_URL", DEFAULT_BASE_URL).rstrip("/")
+    url, model, key = settings()
     r = httpx.post(
-        f"{base_url}/audio/transcriptions",
-        headers={"Authorization": f"Bearer {_api_key()}"},
+        f"{url}/audio/transcriptions",
+        headers={"Authorization": f"Bearer {key}"},
         files={"file": ("speech.wav", audio, "audio/wav")},
-        data={"model": STT_MODEL, "stream": "false", "hotwords": json.dumps(HOTWORDS)},
+        data=request_fields(model),
         timeout=60,
     )
     if r.status_code != 200:
