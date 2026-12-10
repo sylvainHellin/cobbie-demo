@@ -263,8 +263,9 @@ async function main() {
   const tq = Date.now()
   await cdp.waitFor(`!!document.querySelector('.running')`, 5000, 'turn started')
   // Live steps must stream in before the turn ends (SSE passes the proxy unbuffered).
+  // Each code step is one timeline row; its code shows when the row is expanded.
   const live = await cdp.waitFor(
-    `document.querySelector('.steps-body .step-code') ? 'live' : (!document.querySelector('.running') ? 'ended' : '')`,
+    `document.querySelector('.steps-body .step-row:not(.thinking)') ? 'live' : (!document.querySelector('.running') ? 'ended' : '')`,
     120_000,
     'first agent step',
   )
@@ -284,6 +285,22 @@ async function main() {
     problems.push('answer had no element chips')
   }
   await cdp.screenshot(join(OUT_DIR, 'cobbie-demo-3-chat-chip.png'))
+
+  // The finished turn folds its steps into one summary line; expanding it lists the steps,
+  // and expanding a step (a failed one if any) shows its code and output.
+  const summary = await cdp.eval(`document.querySelector('.steps-toggle')?.textContent ?? ''`)
+  console.log(`steps summary: ${summary}`)
+  if (live === 'live' && !/^Worked through \d+ steps? \u00b7 \d+ s/.test(summary)) problems.push(`no step summary after the answer: ${JSON.stringify(summary)}`)
+  if (summary) {
+    await cdp.eval(`document.querySelector('.steps-toggle').click()`)
+    await cdp.waitFor(`!!document.querySelector('.steps-body .step-row')`, 5000, 'expanded steps')
+    await cdp.eval(`(document.querySelector('.step-row.is-error .step-head') ?? document.querySelector('.step-row .step-head')).click()`)
+    await cdp.waitFor(`!!document.querySelector('.step-detail .step-code')`, 5000, 'expanded step code')
+    await cdp.eval(`document.querySelector('.step-row.open').scrollIntoView({ block: 'start' })`)
+    await sleep(500)
+    await cdp.screenshot(join(OUT_DIR, 'cobbie-demo-3-steps.png'))
+    await cdp.eval(`document.querySelector('.steps-toggle').click()`)
+  }
 
   // 4. Isolate mode, then pick one element from the chip's list.
   if (chips.length > 0) {

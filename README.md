@@ -53,9 +53,11 @@ The fragments worker is bundled by Vite, so the app needs no CDN at runtime.
 2. Navigate the viewer with the mouse (orbit, pan, zoom); the camera fits the model on load.
    Clicking an element selects it and opens a property panel with GlobalId, IFC class, name, attributes, spatial container, property sets and quantity sets (collapsible); clicking empty space clears the selection.
 3. Ask a question in the chat (Enter sends, Shift+Enter adds a line) or click one of the example questions.
-   While the agent works, its code and outputs stream in live with an elapsed timer; afterwards they collapse into "Show N steps".
+   While the agent works, each code step streams in as a timeline row with an elapsed timer: a spinner while it runs, a check when its output is fine, a red cross plus the last exception line when the output holds a traceback or an `Error:` line.
+   The row's summary is the first `#` comment of the code, else its first line; clicking a row shows its code and full output.
+   Once the answer arrives the timeline folds into one line, e.g. "Worked through 6 steps · 23 s · 2 errors recovered", which expands again on click.
    New chat clears the conversation and restarts the agent's kernel.
-   The microphone button next to Send records a spoken question (up to 30 s, the browser asks for microphone access the first time); clicking it again stops the recording, and the transcript lands in the input for review before sending.
+   The microphone button inside the input card records a spoken question (up to 30 s, the browser asks for microphone access the first time); clicking it again stops the recording, and the transcript lands in the input for review before sending.
 4. Each answer lists its element groups as chips, e.g. "All walls (57)".
    Clicking a chip shows that group in the viewer and fits the camera to it; clicking it again restores the view.
    The control above the viewer picks how: Highlight (colour only), Ghost others (default, other elements at low opacity) or Isolate (others hidden).
@@ -63,6 +65,12 @@ The fragments worker is bundled by Vite, so the app needs no CDN at runtime.
    Reset view clears groups and selection.
 
 ## Tests
+
+Unit tests of the step timeline helpers (summary line, error detection, step pairing), with Node's built-in test runner (Node 22.18 or newer strips the TypeScript types):
+
+```sh
+cd frontend && pnpm test
+```
 
 Smoke test of the backend, in-process, against the live LLM:
 
@@ -109,7 +117,8 @@ node scripts/e2e_screenshots.mjs
 ```
 
 The script starts its own backend and Vite dev server, launches Chrome, loads the fzk_house sample, clicks an element, asks "Show me all the doors", clicks the answer chip, switches to Isolate and opens one element from the chip list, then tests New chat, a file upload and the voice input, with Chrome's fake microphone playing `scripts/fixtures/question.wav`.
-It writes screenshots `cobbie-demo-1-loaded.png`, `-2-properties.png`, `-running.png`, `-3-chat-chip.png`, `-4-isolate-element.png`, `-5-uploaded.png`, `-6-recording.png` and `-7-voice.png` to `~/Documents/tmp/`, prints browser console errors, exits non-zero on any error, and kills everything it started.
+After the answer it checks that the steps folded into the "Worked through N steps" line, then expands it and one step (a failed one if any).
+It writes screenshots `cobbie-demo-1-loaded.png`, `-2-properties.png`, `-running.png`, `-3-chat-chip.png`, `-3-steps.png`, `-4-isolate-element.png`, `-5-uploaded.png`, `-6-recording.png` and `-7-voice.png` to `~/Documents/tmp/`, prints browser console errors, exits non-zero on any error, and kills everything it started.
 The ports must be free; override them and other settings with environment variables, e.g. `BACKEND_PORT=8010 VITE_PORT=5180 OUT_DIR=/tmp/shots node scripts/e2e_screenshots.mjs`.
 Other variables: `CHROME` (browser binary; defaults to Google Chrome on macOS and Playwright's Chromium on Linux), `CDP_PORT`, `SAMPLE`, `QUESTION`.
 
@@ -139,6 +148,7 @@ Frontend (`frontend/src/`, Vite, React, TypeScript, plain CSS):
 1. `viewer/engine.ts` sets up That Open Components (one world, `SimpleCamera`, `SimpleRenderer`, `FragmentsManager`, `IfcLoader`), handles click picking, and applies group display and selection through fragments highlight, opacity and visibility.
 2. `viewer/properties.ts` turns fragments item data (attributes, `IsDefinedBy`, `ContainedInStructure`) into the property panel's groups; `viewer/ViewerPanel.tsx` and `viewer/PropertyPanel.tsx` render the viewer overlays.
 3. `chat/sse.ts` posts to `/api/chat` and parses the event stream from `fetch`; `chat/ChatPanel.tsx`, `chat/AgentTurn.tsx` and `chat/ElementChip.tsx` render the conversation, the agent steps and the chips.
+   `chat/steps.ts` pairs code with output into timeline rows and finds failed steps; `chat/icons.tsx` holds the inline SVG icons.
 4. `chat/AnswerMarkdown.tsx` renders answers with react-markdown and remark-gfm (tables in a scrolling wrapper).
 5. `App.tsx` holds the app state: model load and upload, chat turns, active chip and display mode.
 6. `chat/voice.ts` records the microphone with `MediaRecorder` and re-encodes the clip as 16 kHz mono WAV in the browser (Web Audio decode and resample, no extra packages), cut at 30 s; `ChatPanel.tsx` posts it to `/api/transcribe` and appends the text to the input.

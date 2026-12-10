@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ChevronIcon } from './icons'
 import type { ElementGroup } from './sse'
 
 const LIST_LIMIT = 200
@@ -30,7 +31,7 @@ export function ElementChip({ group, active, onSelect, onElementClick }: Props) 
           title={open ? 'Hide elements' : 'List elements'}
           aria-expanded={open}
         >
-          {open ? '\u25B4' : '\u25BE'}
+          <ChevronIcon size={11} />
         </button>
       </div>
       {open && (

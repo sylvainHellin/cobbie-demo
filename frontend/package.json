@@ -9,6 +9,7 @@
     "prebuild": "node scripts/copy-wasm.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test": "node --test tests/",
     "preview": "vite preview"
   },
   "dependencies": {
