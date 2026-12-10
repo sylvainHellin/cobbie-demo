@@ -23,7 +23,7 @@ Any OpenAI-compatible API works; Z.AI pay-as-you-go is the default.
 
 | Setting | Default | Purpose |
 |---|---|---|
-| `COBBIE_API_KEY` | (`ZAI_API_KEY`, then `zai-api` in `~/.pi/agent/auth.json`) | Key for the provider |
+| `COBBIE_API_KEY` | on Z.AI only: `ZAI_API_KEY`, then `zai-api` in `~/.pi/agent/auth.json` | Key for the provider |
 | `COBBIE_BASE_URL` | `https://api.z.ai/api/paas/v4` | Chat endpoint |
 | `COBBIE_MODEL` | `glm-5.3-flash` | Chat model; it must support tool calls |
 | `COBBIE_REASONING_EFFORT` | `low` on Z.AI, not sent elsewhere | `none` or empty sends nothing |
@@ -32,7 +32,7 @@ Any OpenAI-compatible API works; Z.AI pay-as-you-go is the default.
 | `COBBIE_STT_API_KEY` | `COBBIE_API_KEY` | Key for the speech endpoint |
 
 For OpenAI, for example, set `COBBIE_BASE_URL=https://api.openai.com/v1`, `COBBIE_MODEL` to a chat model and `COBBIE_API_KEY` to the OpenAI key; voice input then uses `whisper-1` on the same endpoint.
-A provider without speech-to-text (OpenRouter, for instance) needs the three `COBBIE_STT_*` settings to point at one that has it.
+Voice input posts a multipart upload to `/audio/transcriptions`, as OpenAI does; a provider without that endpoint, or with a different body (OpenRouter takes base64 JSON), needs the three `COBBIE_STT_*` settings to point at one that has it, with that provider's key.
 The system prompt was tuned on `glm-5.3-flash`; other models answer, but have not been evaluated (see Prompt evaluation below).
 
 `COBBIE_PROMPT` selects a system-prompt variant from `backend/prompts.py` (default `strict_nudge`).

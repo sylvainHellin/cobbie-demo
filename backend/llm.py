@@ -25,8 +25,14 @@ def is_zai(url: str) -> bool:
 
 
 def _api_key() -> str:
-    # COBBIE_API_KEY for any provider; ZAI_API_KEY is the older name and still works.
-    key = (os.environ.get("COBBIE_API_KEY", "") or os.environ.get("ZAI_API_KEY", "")).strip()
+    # COBBIE_API_KEY for any provider. On Z.AI, the older ZAI_API_KEY and the
+    # pi auth file still work; elsewhere they would send a Z.AI key to another host.
+    key = os.environ.get("COBBIE_API_KEY", "").strip()
+    if key:
+        return key
+    if not is_zai(base_url()):
+        raise RuntimeError(f"No API key: set COBBIE_API_KEY in .env for {base_url()}")
+    key = os.environ.get("ZAI_API_KEY", "").strip()
     if key:
         return key
     try:

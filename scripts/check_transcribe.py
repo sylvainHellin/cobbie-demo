@@ -83,7 +83,13 @@ def check_provider_settings() -> None:
         assert "hotwords" in sttmod.request_fields(model) and "prompt" not in sttmod.request_fields(model)
         assert llmmod.reasoning_effort() == "low"
 
-        os.environ.update(COBBIE_BASE_URL="https://api.openai.com/v1/", COBBIE_API_KEY="oa-key")
+        os.environ["COBBIE_BASE_URL"] = "https://api.openai.com/v1/"
+        try:  # the Z.AI key must not go to another host
+            llmmod._api_key()
+            raise AssertionError("ZAI_API_KEY used for a non-Z.AI base URL")
+        except RuntimeError as exc:
+            assert "COBBIE_API_KEY" in str(exc), exc
+        os.environ["COBBIE_API_KEY"] = "oa-key"
         url, model, key = sttmod.settings()
         assert (url, model, key) == ("https://api.openai.com/v1", "whisper-1", "oa-key"), (url, model, key)
         fields = sttmod.request_fields(model)
