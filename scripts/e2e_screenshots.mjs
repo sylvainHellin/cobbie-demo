@@ -319,7 +319,13 @@ async function main() {
   await cdp.waitFor(`document.querySelector('[data-testid=mic]').classList.contains('recording')`, 10_000, 'recording started')
   await sleep(1500)
   await cdp.screenshot(join(OUT_DIR, 'cobbie-demo-6-recording.png'))
+  // Enter must not send while recording.
+  await cdp.eval(`document.querySelector('[data-testid=chat-input]').focus()`)
+  await cdp.send('Input.insertText', { text: 'Typed:' })
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
   await sleep(1500)
+  if (await cdp.eval(`document.querySelectorAll('.msg.user').length`)) problems.push('Enter sent a message while recording')
   await cdp.eval(`document.querySelector('[data-testid=mic]').click()`)
   const spoken = await cdp.waitFor(
     `document.querySelector('[data-testid=voice-error]')?.textContent || (document.querySelector('[data-testid=mic]').classList.contains('idle') && document.querySelector('[data-testid=chat-input]').value)`,
@@ -327,7 +333,7 @@ async function main() {
     'transcript in the chat input',
   )
   console.log(`voice input: ${JSON.stringify(spoken)}`)
-  if (!/door/i.test(spoken)) problems.push(`voice input did not transcribe the question: ${spoken}`)
+  if (!/^Typed: .*door/i.test(spoken)) problems.push(`voice input did not append the transcript to the typed text: ${spoken}`)
   await cdp.screenshot(join(OUT_DIR, 'cobbie-demo-7-voice.png'))
 
   console.log(problems.length ? `\nbrowser problems (${problems.length}):\n  ${problems.join('\n  ')}` : '\nno browser console errors')

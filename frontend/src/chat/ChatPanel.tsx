@@ -4,7 +4,7 @@ import { AgentTurn } from './AgentTurn'
 import type { ChipKey, Message } from './types'
 import { MAX_SECONDS, startRecording, type Recording } from './voice'
 
-type VoiceState = 'idle' | 'recording' | 'transcribing'
+type VoiceState = 'idle' | 'starting' | 'recording' | 'transcribing'
 
 const SUGGESTIONS = [
   'How many doors are there and on which storeys?',
@@ -31,6 +31,7 @@ export function ChatPanel({ messages, running, blocked, activeChip, onSend, onNe
   const [seconds, setSeconds] = useState(0)
   const [voiceError, setVoiceError] = useState<string | null>(null)
   const recording = useRef<Recording | null>(null)
+  const starting = useRef(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const disabled = running || blocked !== null
@@ -69,14 +70,21 @@ export function ChatPanel({ messages, running, blocked, activeChip, onSend, onNe
 
   const toggleVoice = async () => {
     if (voice === 'recording') return stopRecording()
-    if (voice !== 'idle' || disabled) return
+    // The ref blocks a second click while getUserMedia (or its permission prompt) is pending,
+    // which would open a second stream and leak the first.
+    if (voice !== 'idle' || disabled || starting.current) return
+    starting.current = true
     setVoiceError(null)
+    setVoice('starting')
     try {
       recording.current = await startRecording()
       setSeconds(0)
       setVoice('recording')
     } catch (e) {
       setVoiceError(e instanceof Error ? `Microphone: ${e.message}` : String(e))
+      setVoice('idle')
+    } finally {
+      starting.current = false
     }
   }
 
@@ -87,7 +95,7 @@ export function ChatPanel({ messages, running, blocked, activeChip, onSend, onNe
 
   const send = (value: string) => {
     const q = value.trim()
-    if (!q || disabled) return
+    if (!q || disabled || voice !== 'idle') return
     onSend(q)
     setText('')
   }
@@ -151,7 +159,7 @@ export function ChatPanel({ messages, running, blocked, activeChip, onSend, onNe
         <button
           className={`btn mic ${voice}`}
           onClick={() => void toggleVoice()}
-          disabled={voice === 'transcribing' || (voice === 'idle' && disabled)}
+          disabled={voice === 'starting' || voice === 'transcribing' || (voice === 'idle' && disabled)}
           title={voice === 'recording' ? 'Stop and transcribe' : voice === 'transcribing' ? 'Transcribing\u2026' : `Speak your question (up to ${MAX_SECONDS} s)`}
           aria-label={voice === 'recording' ? 'Stop recording' : 'Voice input'}
           data-testid="mic"
