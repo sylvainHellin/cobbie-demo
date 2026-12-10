@@ -95,6 +95,84 @@ def _cobbie_dump_answer_elements():
 _DUMP_ELEMENTS = "_cobbie_dump_answer_elements()\n"
 
 
+# Compact tracebacks for the agent: only the frames of its own cell plus the
+# library frame that raised, instead of IPython's full context listing of
+# ifcopenshell internals. An AttributeError also lists the valid names, so a
+# guessed IFC attribute (RelatingElement for RelatingOpeningElement) is fixed
+# in the next call instead of after several rounds of trial and error.
+_ERROR_HINTS = r'''
+def _cobbie_install_error_hints():
+    import difflib, re, traceback
+    import ifcopenshell.ifcopenshell_wrapper as wrapper
+
+    # ifcopenshell raises this message without setting AttributeError.obj.
+    entity_re = re.compile(r"entity instance of type '(\w+)\.(\w+)' has no attribute '(\w+)'")
+
+    def _close(name, names):
+        close = difflib.get_close_matches(name, names, n=3, cutoff=0.5)
+        return ["Did you mean: " + ", ".join(close) + "?"] if close else []
+
+    def _entity_hint(message):
+        m = entity_re.search(message)
+        if not m:
+            return ""
+        schema, cls, name = m.groups()
+        try:
+            decl = wrapper.schema_by_name(schema).declaration_by_name(cls)
+        except Exception:
+            return ""
+        attrs = [a.name() for a in decl.all_attributes()]
+        inverse = [a.name() for a in decl.all_inverse_attributes()]
+        lines = _close(name, attrs + inverse)
+        lines.append(f"{cls} attributes: " + ", ".join(attrs) + ".")
+        if inverse:
+            lines.append(f"{cls} inverse attributes: " + ", ".join(inverse) + ".")
+        return "\n".join(lines)
+
+    def _object_hint(evalue):
+        obj, name = getattr(evalue, "obj", None), getattr(evalue, "name", None)
+        if obj is None or not name:
+            return ""
+        try:
+            public = [n for n in dir(obj) if not n.startswith("_")]
+        except Exception:
+            return ""
+        return "\n".join(_close(name, public))
+
+    def _is_lib(filename):
+        return "site-packages" in filename or "/lib/python" in filename
+
+    def _handler(shell, etype, evalue, tb, tb_offset=None):
+        frames = traceback.extract_tb(tb)
+        own = [f for f in frames if not _is_lib(f.filename)]
+        out = ["Traceback (most recent call last):"]
+        for f in own[-3:]:
+            out.append(f"  line {f.lineno}: {(f.line or '').strip()}")
+        entity_hint = _entity_hint(str(evalue)) if issubclass(etype, AttributeError) else ""
+        if entity_hint:
+            # The raising frame is ifcopenshell's __getattr__, and Python's own
+            # suggestion is often the wrong relation direction: list the schema instead.
+            out.append(f"{etype.__name__}: {evalue}")
+            out.append(entity_hint)
+        else:
+            if frames and _is_lib(frames[-1].filename):
+                f = frames[-1]
+                short = f.filename.split("site-packages/")[-1].split("/lib/python")[-1]
+                out.append(f"  raised in {short}:{f.lineno} ({f.name})")
+            out.append("".join(traceback.format_exception_only(etype, evalue)).rstrip())
+            if issubclass(etype, AttributeError) and "Did you mean" not in out[-1]:
+                hint = _object_hint(evalue)
+                if hint:
+                    out.append(hint)
+        print("\n".join(out))
+
+    get_ipython().set_custom_exc((Exception,), _handler)
+
+_cobbie_install_error_hints()
+del _cobbie_install_error_hints
+'''
+
+
 def _preamble(path: Path) -> str:
     return (
         "import ifcopenshell, ifcopenshell.util.element, ifcopenshell.util.unit\n"
@@ -102,6 +180,7 @@ def _preamble(path: Path) -> str:
         "model = ifcopenshell.open(ifc_path)\n"
         + _CLEAR_ELEMENTS
         + _DUMP_HELPER
+        + _ERROR_HINTS
     )
 
 

@@ -85,6 +85,12 @@ Voice input check, in-process: empty and non-WAV uploads and a failing speech mo
 uv run python scripts/check_transcribe.py
 ```
 
+Error-hint check, in-process and without the LLM: a failed attribute access in the agent's kernel prints a short traceback of the agent's own lines, close matches and, for IFC entities, the schema's attributes and inverse attributes, instead of IPython's long listing of ifcopenshell source:
+
+```sh
+uv run python scripts/check_error_hints.py
+```
+
 Prompt evaluation, in-process against the live LLM, over 14 fixed questions on both samples (element, aggregate, non-element and a three-turn follow-up conversation), scored against ground truth computed with ifcopenshell:
 
 ```sh
