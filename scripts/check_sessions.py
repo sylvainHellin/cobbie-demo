@@ -14,6 +14,7 @@ Run: uv run python scripts/check_sessions.py
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import threading
 import time
@@ -40,6 +41,9 @@ def upload(client: TestClient, path: Path):
 def pid_alive(pid: int | None) -> bool:
     if pid is None:
         return False
+    if not Path("/proc").is_dir():  # macOS: ask ps for the process state
+        state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        return bool(state) and not state.startswith("Z")
     stat = Path(f"/proc/{pid}/stat")
     if not stat.exists():
         return False
